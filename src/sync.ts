@@ -48,6 +48,8 @@ export type SyncPayload = {
   changes?: Partial<Record<NombreTabla, Record<string, unknown>[]>>;
   /** Filas que fallaron en un pull anterior (FK faltante) y se reintentan. */
   reintentar?: Partial<Record<NombreTabla, string[]>>;
+  /** Aplica un lote push sin iniciar la descarga de cambios. */
+  push_only?: boolean;
 };
 
 interface DelegadoGenerico {
@@ -346,6 +348,11 @@ export async function sincronizar(payload: SyncPayload) {
     `[sync] Petición recibida | last_seq=${payload.last_seq ?? 'null'} | last_sync=${modoCursor ? '(cursor)' : payload.last_sync ?? 'null'} | entrante: ${resumenEntrada || 'nada'}`,
   );
 
+  const desdeSeq = modoCursor ? Number(payload.last_seq ?? 0) : 0;
+  if (modoCursor && (!Number.isFinite(desdeSeq) || desdeSeq < 0)) {
+    throw new Error(`last_seq inválido: ${payload.last_seq}`);
+  }
+
   // Aplicación del push en una transacción: o se aplica todo el lote de la
   // tabla (con su changelog), o nada. Una fila con error se omite y queda
   // marcada como fallida para que el cliente la reintente.
@@ -363,12 +370,12 @@ export async function sincronizar(payload: SyncPayload) {
     }
   }, { maxWait: 10_000, timeout: 60_000 });
 
+  if (payload.push_only) {
+    return finalizar({}, desdeSeq, false, aplicados, fallidos);
+  }
+
   // Pull: lotes por cursor (clientes nuevos) o delta por fecha (compatibilidad).
   if (modoCursor) {
-    const desdeSeq = Number(payload.last_seq ?? 0);
-    if (!Number.isFinite(desdeSeq) || desdeSeq < 0) {
-      throw new Error(`last_seq inválido: ${payload.last_seq}`);
-    }
     const reintentadas = await filasReintentar(prisma, payload.reintentar);
     const respuesta: Record<string, Record<string, unknown>[]> = { ...reintentadas };
     let lastSeq: number;

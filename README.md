@@ -109,6 +109,12 @@ desde otros equipos. Para acceder desde un celular de la misma red, usa
 `http://IP_DEL_EQUIPO:3000`, no `localhost`, y comprueba los permisos del firewall.
 No expongas el puerto a Internet sin proteccion adicional.
 
+La version actual del cliente envia el push en lotes de hasta 100 filas y usa
+`push_only` para que cada solicitud confirme escrituras sin iniciar el pull.
+Luego descarga los cambios con el cursor habitual. Se puede reintentar un lote
+completo tras una desconexion: el UUID y `updated_at` hacen idempotente la
+reaplicacion.
+
 ## Problemas frecuentes
 
 - **`db: "down"` en `/health`:** revisa que MySQL este encendido y verifica
